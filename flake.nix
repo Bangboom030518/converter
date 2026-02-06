@@ -18,9 +18,7 @@
             packages = { };
             settings = { };
 
-            devShell = {
-              enable = true;
-            };
+            devShell.enable = true;
           };
 
           packages.default = self'.packages.example;

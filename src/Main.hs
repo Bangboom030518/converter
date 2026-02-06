@@ -1,6 +1,8 @@
 module Main where
 
 import Data.List (isSuffixOf)
+import Options.Applicative
+import System.Process (callProcess, proc)
 
 data ImageFormat = Png | Webp | Jpeg
 
@@ -41,7 +43,10 @@ getFileFormat path'
   | otherwise = Nothing
 
 ffmpeg :: Converter
-ffmpeg inputFile outputFile = do
+ffmpeg inputFile outputFile = callProcess "ffmpeg" ["-i", path inputFile, path outputFile]
+
+pandoc :: Converter
+pandoc inputFile outputFile = do
   putStrLn "ffmpeg has converted the file (trust me bro)"
 
 getConverter :: FileFormat -> FileFormat -> Maybe Converter
@@ -51,18 +56,35 @@ getConverter (Audio _) (Audio _) = Just ffmpeg
 getConverter (Image _) (Image _) = Just ffmpeg
 getConverter _ _ = Nothing
 
-convert :: String -> String -> IO ()
+convert :: String -> String -> Either Error (IO ())
 convert inputPath outputPath = do
-  case converter of
-    Left error' -> putStrLn $ show error'
-    Right (converter', inputFile, outputFile) -> converter' inputFile outputFile
-  where
-    converter = do
-      inputFile <- maybe (Left $ FormatNotDetermined inputPath) Right (file inputPath)
-      outputFile <- maybe (Left $ FormatNotDetermined outputPath) Right (file outputPath)
-      converter' <- maybe (Left $ ConverterNotFound inputFile outputFile) Right (getConverter (format inputFile) (format outputFile))
-      return (converter', inputFile, outputFile)
+  inputFile <- maybe (Left $ FormatNotDetermined inputPath) Right (file inputPath)
+  outputFile <- maybe (Left $ FormatNotDetermined outputPath) Right (file outputPath)
+  converter' <- maybe (Left $ ConverterNotFound inputFile outputFile) Right (getConverter (format inputFile) (format outputFile))
+  return $ converter' inputFile outputFile
+
+data Arguments = Arguments
+  { inputPath :: String,
+    outputPath :: String
+  }
+
+parser :: Parser Arguments
+parser =
+  Arguments
+    <$> argument
+      str
+      ( metavar "INPUT"
+          <> help "Target for the greeting"
+      )
+    <*> argument
+      str
+      ( metavar "OUTPUT"
+          <> help "Target for the greeting"
+      )
 
 main :: IO ()
 main = do
-  convert "hello.png" "hello2.jpg"
+  options <- execParser $ info (parser <**> helper) (fullDesc <> progDesc "Print a greeting for TARGET" <> header "hello - a test for optparse-applicative")
+  case convert (inputPath options) (outputPath options) of
+    Left error' -> putStrLn $ show error'
+    Right io' -> io'
